@@ -237,9 +237,27 @@ Linked Services are like connection configs — they tell ADF how to connect to 
    - **Name**: `AzureSqlDatabaseLinkedService`
    - **Server name**: Select your server (`ecommerce-adf-server`)
    - **Database name**: `ecommerce_analytics`
-   - **Authentication type**: SQL authentication
+   - **Authentication type**: Choose based on how you created the database:
+
+   **Option A: Microsoft Entra (Azure AD) authentication** (if you used the default)
+   - **Authentication type**: Select **"System Assigned Managed Identity"**
+   - Before testing, you must **grant ADF access** to the SQL database:
+     1. Go to **Azure Portal** → your SQL database → **"Query editor"**
+     2. Log in with your Microsoft account
+     3. Run this SQL (replace `ecommerce-adf` with your Data Factory name):
+        ```sql
+        CREATE USER [ecommerce-adf] FROM EXTERNAL PROVIDER;
+        ALTER ROLE db_datareader ADD MEMBER [ecommerce-adf];
+        ALTER ROLE db_datawriter ADD MEMBER [ecommerce-adf];
+        ALTER ROLE db_ddladmin ADD MEMBER [ecommerce-adf];
+        ```
+     4. Go back to ADF → **"Test connection"** → should show "Connection successful"
+
+   **Option B: SQL authentication** (username + password)
+   - **Authentication type**: **SQL authentication**
    - **User name**: `adminuser`
    - **Password**: Your password
+
 4. Click **"Test connection"** → should show "Connection successful"
 5. Click **"Create"**
 
