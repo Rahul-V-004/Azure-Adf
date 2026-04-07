@@ -1,0 +1,85 @@
+{
+    "name": "EcommerceSalesETL",
+    "properties": {
+        "description": "End-to-end ETL pipeline: Copy CSV from Blob → Transform with Data Flow → Load to Azure SQL",
+        "activities": [
+            {
+                "name": "CopyRawCSVToStaging",
+                "type": "Copy",
+                "description": "Copy raw CSV from Blob Storage to Azure SQL staging table",
+                "dependsOn": [],
+                "policy": {
+                    "timeout": "0.00:10:00",
+                    "retry": 2,
+                    "retryIntervalInSeconds": 30
+                },
+                "typeProperties": {
+                    "source": {
+                        "type": "DelimitedTextSource",
+                        "storeSettings": {
+                            "type": "AzureBlobStorageReadSettings",
+                            "recursive": true,
+                            "wildcardFolderPath": "orders",
+                            "wildcardFileName": "*.csv"
+                        },
+                        "formatSettings": {
+                            "type": "DelimitedTextReadSettings"
+                        }
+                    },
+                    "sink": {
+                        "type": "AzureSqlSink",
+                        "preCopyScript": "IF OBJECT_ID('staging_orders', 'U') IS NOT NULL TRUNCATE TABLE staging_orders",
+                        "writeBehavior": "insert",
+                        "sqlWriterUseTableLock": false,
+                        "tableOption": "autoCreate",
+                        "disableMetricsCollection": false
+                    },
+                    "enableStaging": false
+                },
+                "inputs": [
+                    {
+                        "referenceName": "BlobCSVDataset",
+                        "type": "DatasetReference"
+                    }
+                ],
+                "outputs": [
+                    {
+                        "referenceName": "AzureSqlStagingDataset",
+                        "type": "DatasetReference"
+                    }
+                ]
+            },
+            {
+                "name": "TransformAndEnrich",
+                "type": "ExecuteDataFlow",
+                "description": "Run the Data Flow to transform, enrich, and aggregate the data",
+                "dependsOn": [
+                    {
+                        "activity": "CopyRawCSVToStaging",
+                        "dependencyConditions": ["Succeeded"]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.00:30:00",
+                    "retry": 1,
+                    "retryIntervalInSeconds": 30
+                },
+                "typeProperties": {
+                    "dataflow": {
+                        "referenceName": "TransformSalesDataFlow",
+                        "type": "DataFlowReference"
+                    },
+                    "compute": {
+                        "coreCount": 8,
+                        "computeType": "General"
+                    },
+                    "traceLevel": "Fine"
+                }
+            }
+        ],
+        "annotations": ["etl", "ecommerce", "demo"],
+        "folder": {
+            "name": "EcommercePipeline"
+        }
+    }
+}

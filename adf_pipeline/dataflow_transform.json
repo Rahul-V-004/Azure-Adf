@@ -1,0 +1,151 @@
+{
+    "name": "TransformSalesDataFlow",
+    "properties": {
+        "description": "Transforms raw order data: type casting, derived columns (price_tier, order_size, rating_tier, profit_estimate), and produces 4 output sinks (enriched_orders, daily_summary, category_summary, product_summary).",
+        "type": "MappingDataFlow",
+        "typeProperties": {
+            "sources": [
+                {
+                    "name": "StagingOrders",
+                    "description": "Read from Azure SQL staging_orders table",
+                    "dataset": {
+                        "referenceName": "AzureSqlStagingDataset",
+                        "type": "DatasetReference"
+                    }
+                }
+            ],
+            "transformations": [
+                {
+                    "name": "CastTypes",
+                    "description": "Cast columns to correct data types",
+                    "type": "DerivedColumn",
+                    "columns": {
+                        "unit_price": "toDecimal(unit_price, 12, 2)",
+                        "quantity": "toInteger(quantity)",
+                        "subtotal": "toDecimal(subtotal, 12, 2)",
+                        "discount_pct": "toInteger(discount_pct)",
+                        "discount_amount": "toDecimal(discount_amount, 12, 2)",
+                        "total_amount": "toDecimal(total_amount, 12, 2)",
+                        "product_rating": "toDecimal(product_rating, 3, 1)",
+                        "product_id": "toInteger(product_id)",
+                        "order_date": "toDate(order_date, 'yyyy-MM-dd')",
+                        "order_timestamp": "toTimestamp(order_timestamp)"
+                    }
+                },
+                {
+                    "name": "AddDerivedColumns",
+                    "description": "Add enrichment columns: date parts, price_tier, order_size, rating_tier, profit",
+                    "type": "DerivedColumn",
+                    "columns": {
+                        "order_year": "year(order_date)",
+                        "order_month": "month(order_date)",
+                        "order_day": "dayOfMonth(order_date)",
+                        "day_name": "case(dayOfWeek(order_date) == 1, 'Sunday', dayOfWeek(order_date) == 2, 'Monday', dayOfWeek(order_date) == 3, 'Tuesday', dayOfWeek(order_date) == 4, 'Wednesday', dayOfWeek(order_date) == 5, 'Thursday', dayOfWeek(order_date) == 6, 'Friday', 'Saturday')",
+                        "price_tier": "case(unit_price < 20, 'Budget', unit_price < 100, 'Mid-Range', unit_price < 500, 'Premium', 'Luxury')",
+                        "order_size": "case(quantity == 1, 'Single', quantity <= 3, 'Small', 'Bulk')",
+                        "has_discount": "iif(discount_pct > 0, true(), false())",
+                        "profit_estimate": "round(total_amount * 0.30, 2)",
+                        "rating_tier": "case(product_rating >= 4.5, 'Excellent', product_rating >= 4.0, 'Good', product_rating >= 3.0, 'Average', 'Below Average')"
+                    }
+                },
+                {
+                    "name": "AggDailySummary",
+                    "description": "Aggregate by order_date, category, region",
+                    "type": "Aggregate",
+                    "groupBy": ["order_date", "category", "region"],
+                    "aggregations": {
+                        "total_orders": "count(1)",
+                        "total_revenue": "round(sum(total_amount), 2)",
+                        "avg_order_value": "round(avg(total_amount), 2)",
+                        "total_units_sold": "sum(quantity)",
+                        "total_discounts": "round(sum(discount_amount), 2)",
+                        "estimated_profit": "round(sum(profit_estimate), 2)",
+                        "unique_customers": "countDistinct(customer_id)"
+                    }
+                },
+                {
+                    "name": "AggCategorySummary",
+                    "description": "Aggregate by category",
+                    "type": "Aggregate",
+                    "groupBy": ["category"],
+                    "aggregations": {
+                        "total_orders": "count(1)",
+                        "total_revenue": "round(sum(total_amount), 2)",
+                        "avg_order_value": "round(avg(total_amount), 2)",
+                        "avg_discount_pct": "round(avg(toDecimal(discount_pct)), 2)",
+                        "total_units_sold": "sum(quantity)",
+                        "unique_customers": "countDistinct(customer_id)",
+                        "unique_products": "countDistinct(product_id)"
+                    }
+                },
+                {
+                    "name": "AggProductSummary",
+                    "description": "Aggregate by product",
+                    "type": "Aggregate",
+                    "groupBy": ["product_id", "product_name", "category", "brand", "product_rating", "rating_tier"],
+                    "aggregations": {
+                        "times_ordered": "count(1)",
+                        "total_revenue": "round(sum(total_amount), 2)",
+                        "avg_selling_price": "round(avg(unit_price), 2)",
+                        "total_units_sold": "sum(quantity)"
+                    }
+                }
+            ],
+            "sinks": [
+                {
+                    "name": "SinkEnrichedOrders",
+                    "description": "Write enriched orders to Azure SQL enriched_orders table",
+                    "dataset": {
+                        "referenceName": "AzureSqlEnrichedOrdersDataset",
+                        "type": "DatasetReference"
+                    },
+                    "input": "AddDerivedColumns",
+                    "settings": {
+                        "preSql": "TRUNCATE TABLE enriched_orders",
+                        "tableAction": "none"
+                    }
+                },
+                {
+                    "name": "SinkDailySummary",
+                    "description": "Write daily summary to Azure SQL daily_summary table",
+                    "dataset": {
+                        "referenceName": "AzureSqlDailySummaryDataset",
+                        "type": "DatasetReference"
+                    },
+                    "input": "AggDailySummary",
+                    "settings": {
+                        "preSql": "TRUNCATE TABLE daily_summary",
+                        "tableAction": "none"
+                    }
+                },
+                {
+                    "name": "SinkCategorySummary",
+                    "description": "Write category summary to Azure SQL category_summary table",
+                    "dataset": {
+                        "referenceName": "AzureSqlCategorySummaryDataset",
+                        "type": "DatasetReference"
+                    },
+                    "input": "AggCategorySummary",
+                    "settings": {
+                        "preSql": "TRUNCATE TABLE category_summary",
+                        "tableAction": "none"
+                    }
+                },
+                {
+                    "name": "SinkProductSummary",
+                    "description": "Write product summary to Azure SQL product_summary table",
+                    "dataset": {
+                        "referenceName": "AzureSqlProductSummaryDataset",
+                        "type": "DatasetReference"
+                    },
+                    "input": "AggProductSummary",
+                    "settings": {
+                        "preSql": "TRUNCATE TABLE product_summary",
+                        "tableAction": "none"
+                    }
+                }
+            ]
+        },
+        "annotations": ["transform", "etl", "ecommerce"]
+    }
+}

@@ -1,0 +1,82 @@
+{
+    "_comment": "These are reference definitions for the Linked Services you create in ADF. You configure these in the ADF UI (Manage → Linked Services), not by uploading this file.",
+
+    "linked_services": [
+        {
+            "name": "AzureBlobStorageLinkedService",
+            "description": "Connection to Azure Blob Storage (raw CSV data)",
+            "type": "AzureBlobStorage",
+            "typeProperties": {
+                "connectionString": "DefaultEndpointsProtocol=https;AccountName=<storage-account>;AccountKey=<key>;EndpointSuffix=core.windows.net"
+            }
+        },
+        {
+            "name": "AzureSqlDatabaseLinkedService",
+            "description": "Connection to Azure SQL Database (target tables)",
+            "type": "AzureSqlDatabase",
+            "typeProperties": {
+                "connectionString": "Server=tcp:<server>.database.windows.net,1433;Database=ecommerce_analytics;User ID=admin;Password=<password>;Encrypt=true;TrustServerCertificate=false;Connection Timeout=30;"
+            }
+        }
+    ],
+
+    "datasets": [
+        {
+            "name": "BlobCSVDataset",
+            "description": "CSV files in Blob Storage raw-data container",
+            "type": "DelimitedText",
+            "linkedServiceName": "AzureBlobStorageLinkedService",
+            "typeProperties": {
+                "location": {
+                    "type": "AzureBlobStorageLocation",
+                    "container": "raw-data",
+                    "folderPath": "orders"
+                },
+                "columnDelimiter": ",",
+                "firstRowAsHeader": true,
+                "quoteChar": "\""
+            }
+        },
+        {
+            "name": "AzureSqlStagingDataset",
+            "description": "Staging table in Azure SQL for raw data load",
+            "type": "AzureSqlTable",
+            "linkedServiceName": "AzureSqlDatabaseLinkedService",
+            "typeProperties": {
+                "tableName": "staging_orders"
+            }
+        },
+        {
+            "name": "AzureSqlEnrichedOrdersDataset",
+            "type": "AzureSqlTable",
+            "linkedServiceName": "AzureSqlDatabaseLinkedService",
+            "typeProperties": {
+                "tableName": "enriched_orders"
+            }
+        },
+        {
+            "name": "AzureSqlDailySummaryDataset",
+            "type": "AzureSqlTable",
+            "linkedServiceName": "AzureSqlDatabaseLinkedService",
+            "typeProperties": {
+                "tableName": "daily_summary"
+            }
+        },
+        {
+            "name": "AzureSqlCategorySummaryDataset",
+            "type": "AzureSqlTable",
+            "linkedServiceName": "AzureSqlDatabaseLinkedService",
+            "typeProperties": {
+                "tableName": "category_summary"
+            }
+        },
+        {
+            "name": "AzureSqlProductSummaryDataset",
+            "type": "AzureSqlTable",
+            "linkedServiceName": "AzureSqlDatabaseLinkedService",
+            "typeProperties": {
+                "tableName": "product_summary"
+            }
+        }
+    ]
+}
