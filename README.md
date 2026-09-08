@@ -20,32 +20,32 @@ Think of it as a **visual pipeline builder** — no code required for the ADF pa
 DummyJSON API (free)                    Azure Cloud
 ┌──────────┐      ┌─────────────────────────────────────────────────────────────┐
 │ Products │      │                                                             │
-│ & Users  │      │  ┌────────────────┐        ┌──────────────────┐            │
-│ (JSON)   │─────▶│  │ Blob Storage   │───────▶│ Azure Data       │            │
-│          │      │  │ (raw-data/     │  Copy  │ Factory Pipeline │            │
-└──────────┘      │  │  orders/*.csv) │ Activity│                  │            │
-                  │  └────────────────┘        └────────┬─────────┘            │
- fetch_data.py    │     ▲ upload                        │                      │
- (Python script)  │     │                               ▼                      │
-                  │  ┌──┴──────────┐           ┌──────────────────┐            │
-                  │  │ Local       │           │ ADF Data Flow    │            │
-                  │  │ Machine     │           │ (Transform &     │            │
-                  │  └─────────────┘           │  Enrich)         │            │
-                  │                            └────────┬─────────┘            │
-                  │                                     │                      │
+│ & Users  │      │  ┌────────────────┐        ┌──────────────────┐             │
+│ (JSON)   │────▶│  │ Blob Storage   │───────▶│ Azure Data       │             │
+│          │      │  │ (raw-data/     │  Copy  │ Factory Pipeline │             │
+└──────────┘      │  │  orders/*.csv) │ Activity│                 │             │
+                  │  └────────────────┘        └────────┬─────────┘             │
+ fetch_data.py    │     ▲ upload                        │                       │
+ (Python script)  │     │                               ▼                       │
+                  │  ┌──┴──────────┐           ┌──────────────────┐             │
+                  │  │ Local       │           │ ADF Data Flow    │             │
+                  │  │ Machine     │           │ (Transform &     │             │
+                  │  └─────────────┘           │  Enrich)         │             │
+                  │                            └────────┬─────────┘             │
+                  │                                     │                       │
                   │              ┌───────────────────────┼────────────┐         │
                   │              ▼                       ▼            ▼         │
-                  │     ┌──────────────┐  ┌───────────────┐  ┌────────────┐   │
-                  │     │ enriched_    │  │ daily_        │  │ category_  │   │
-                  │     │ orders       │  │ summary       │  │ & product_ │   │
-                  │     │ (SQL Table)  │  │ (SQL Table)   │  │ summary    │   │
-                  │     └──────────────┘  └───────────────┘  └────────────┘   │
-                  │              │                                             │
-                  │              ▼                                             │
-                  │     ┌──────────────────┐                                  │
-                  │     │ BI / Reporting   │                                  │
-                  │     │ (SQL queries)    │                                  │
-                  │     └──────────────────┘                                  │
+                  │     ┌──────────────┐  ┌───────────────┐  ┌────────────┐     │
+                  │     │ enriched_    │  │ daily_        │  │ category_  │     │
+                  │     │ orders       │  │ summary       │  │ & product_ │     │
+                  │     │ (SQL Table)  │  │ (SQL Table)   │  │ summary    │     │
+                  │     └──────────────┘  └───────────────┘  └────────────┘     │
+                  │              │                                              │
+                  │              ▼                                              │
+                  │     ┌──────────────────┐                                    │
+                  │     │ BI / Reporting   │                                    │
+                  │     │ (SQL queries)    │                                    │
+                  │     └──────────────────┘                                    │
                   └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -59,7 +59,7 @@ DummyJSON API (free)                    Azure Cloud
 ### 2. **Copy to Staging** (ADF Copy Activity)
 - ADF reads CSV files from Blob Storage
 - Loads raw data into a staging table (`staging_orders`) in Azure SQL Database
-- Auto-creates the staging table if it doesn't exist
+- The staging table is created upfront (Step 4) with loose `NVARCHAR` types, matching the raw CSV — real typing happens later in the Data Flow's `CastTypes` step
 
 ### 3. **Transform & Enrich** (ADF Data Flow)
 - Casts columns to correct types
@@ -195,6 +195,8 @@ A Resource Group is a container for all your Azure resources (like an AWS region
 4. Click **"Run"**
 5. You should see: "Query succeeded" for all CREATE TABLE statements
 
+> **Note:** `sql/create_tables.sql` now creates **all 5 tables** up front — `staging_orders` plus the four output tables (`enriched_orders`, `daily_summary`, `category_summary`, `product_summary`). Pre-creating `staging_orders` here (rather than relying on the Copy Activity's auto-create) is what lets the Data Flow's source transformation resolve its schema correctly in Step 8 — auto-create only happens *after* the pipeline has run at least once, which is too late for building/validating the Data Flow.
+
 ---
 
 ## Step 5: Create the Data Factory
@@ -285,7 +287,7 @@ Datasets point to the specific data (table, file) in each Linked Service.
 2. Fill in:
    - **Name**: `AzureSqlStagingDataset`
    - **Linked service**: `AzureSqlDatabaseLinkedService`
-   - **Table name**: `dbo.staging_orders` (or leave blank — Copy Activity will auto-create it)
+   - **Table name**: `dbo.staging_orders` (already created in Step 4)
 3. Click **"OK"**
 
 ### Datasets 3–6: Output Tables
@@ -315,6 +317,7 @@ The Data Flow does the transformation — no code needed, just drag-and-drop.
 1. Click **"Add Source"** in the canvas
 2. **Source dataset**: `AzureSqlStagingDataset`
 3. Name: `StagingOrders`
+4. Go to the **Projection** tab → click **"Import schema"** to pull in the 20 columns from `staging_orders` (this only works because the table already exists from Step 4 — if you skip Step 4, this comes back empty and every expression below will fail validation with "not present in current context")
 
 ### Add Derived Column (Cast Types)
 
@@ -393,10 +396,14 @@ Then add 3 **Aggregate** steps branching from `AddDerivedColumns`:
 2. Name: `CopyRawCSVToStaging`
 3. **Source** tab:
    - Source dataset: `BlobCSVDataset`
+   - **File path type**: **Wildcard file path**
+   - **Wildcard folder path**: `raw-data/orders`
+   - **Wildcard file name**: `*.csv`
+   - (needed because `fetch_data.py` generates a new timestamped filename each run — a fixed single filename won't pick up new files)
 4. **Sink** tab:
    - Sink dataset: `AzureSqlStagingDataset`
    - Pre-copy script: `IF OBJECT_ID('staging_orders', 'U') IS NOT NULL TRUNCATE TABLE staging_orders`
-   - Table option: **Auto create table**
+   - Table option: **None** (the table already exists from Step 4, so there's nothing to auto-create)
 
 ### Add Data Flow Activity
 
