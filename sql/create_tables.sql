@@ -10,6 +10,32 @@
 -- Or paste into Azure Data Studio / SSMS / Azure Portal Query Editor
 -- ============================================
 
+-- Staging table: raw CSV data lands here before type-casting in the Data Flow.
+-- Columns are kept as NVARCHAR to match the raw CSV exactly — real typing
+-- (decimals, ints, dates) happens later in the Data Flow's CastTypes step.
+CREATE TABLE staging_orders (
+    order_id            NVARCHAR(50),
+    customer_id         NVARCHAR(50),
+    customer_name       NVARCHAR(200),
+    customer_city       NVARCHAR(100),
+    order_date          NVARCHAR(50),
+    order_timestamp     NVARCHAR(50),
+    product_id          NVARCHAR(50),
+    product_name        NVARCHAR(200),
+    brand               NVARCHAR(100),
+    category            NVARCHAR(100),
+    unit_price          NVARCHAR(50),
+    quantity            NVARCHAR(50),
+    subtotal            NVARCHAR(50),
+    discount_pct        NVARCHAR(50),
+    discount_amount     NVARCHAR(50),
+    total_amount        NVARCHAR(50),
+    payment_method      NVARCHAR(50),
+    region              NVARCHAR(100),
+    order_status        NVARCHAR(50),
+    product_rating      NVARCHAR(50)
+);
+
 -- Enriched orders table (main fact table)
 CREATE TABLE enriched_orders (
     order_id            NVARCHAR(64) PRIMARY KEY,
