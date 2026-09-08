@@ -1,151 +1,247 @@
 {
     "name": "TransformSalesDataFlow",
     "properties": {
-        "description": "Transforms raw order data: type casting, derived columns (price_tier, order_size, rating_tier, profit_estimate), and produces 4 output sinks (enriched_orders, daily_summary, category_summary, product_summary).",
         "type": "MappingDataFlow",
         "typeProperties": {
             "sources": [
                 {
-                    "name": "StagingOrders",
-                    "description": "Read from Azure SQL staging_orders table",
                     "dataset": {
                         "referenceName": "AzureSqlStagingDataset",
                         "type": "DatasetReference"
-                    }
-                }
-            ],
-            "transformations": [
-                {
-                    "name": "CastTypes",
-                    "description": "Cast columns to correct data types",
-                    "type": "DerivedColumn",
-                    "columns": {
-                        "unit_price": "toDecimal(unit_price, 12, 2)",
-                        "quantity": "toInteger(quantity)",
-                        "subtotal": "toDecimal(subtotal, 12, 2)",
-                        "discount_pct": "toInteger(discount_pct)",
-                        "discount_amount": "toDecimal(discount_amount, 12, 2)",
-                        "total_amount": "toDecimal(total_amount, 12, 2)",
-                        "product_rating": "toDecimal(product_rating, 3, 1)",
-                        "product_id": "toInteger(product_id)",
-                        "order_date": "toDate(order_date, 'yyyy-MM-dd')",
-                        "order_timestamp": "toTimestamp(order_timestamp)"
-                    }
-                },
-                {
-                    "name": "AddDerivedColumns",
-                    "description": "Add enrichment columns: date parts, price_tier, order_size, rating_tier, profit",
-                    "type": "DerivedColumn",
-                    "columns": {
-                        "order_year": "year(order_date)",
-                        "order_month": "month(order_date)",
-                        "order_day": "dayOfMonth(order_date)",
-                        "day_name": "case(dayOfWeek(order_date) == 1, 'Sunday', dayOfWeek(order_date) == 2, 'Monday', dayOfWeek(order_date) == 3, 'Tuesday', dayOfWeek(order_date) == 4, 'Wednesday', dayOfWeek(order_date) == 5, 'Thursday', dayOfWeek(order_date) == 6, 'Friday', 'Saturday')",
-                        "price_tier": "case(unit_price < 20, 'Budget', unit_price < 100, 'Mid-Range', unit_price < 500, 'Premium', 'Luxury')",
-                        "order_size": "case(quantity == 1, 'Single', quantity <= 3, 'Small', 'Bulk')",
-                        "has_discount": "iif(discount_pct > 0, true(), false())",
-                        "profit_estimate": "round(total_amount * 0.30, 2)",
-                        "rating_tier": "case(product_rating >= 4.5, 'Excellent', product_rating >= 4.0, 'Good', product_rating >= 3.0, 'Average', 'Below Average')"
-                    }
-                },
-                {
-                    "name": "AggDailySummary",
-                    "description": "Aggregate by order_date, category, region",
-                    "type": "Aggregate",
-                    "groupBy": ["order_date", "category", "region"],
-                    "aggregations": {
-                        "total_orders": "count(1)",
-                        "total_revenue": "round(sum(total_amount), 2)",
-                        "avg_order_value": "round(avg(total_amount), 2)",
-                        "total_units_sold": "sum(quantity)",
-                        "total_discounts": "round(sum(discount_amount), 2)",
-                        "estimated_profit": "round(sum(profit_estimate), 2)",
-                        "unique_customers": "countDistinct(customer_id)"
-                    }
-                },
-                {
-                    "name": "AggCategorySummary",
-                    "description": "Aggregate by category",
-                    "type": "Aggregate",
-                    "groupBy": ["category"],
-                    "aggregations": {
-                        "total_orders": "count(1)",
-                        "total_revenue": "round(sum(total_amount), 2)",
-                        "avg_order_value": "round(avg(total_amount), 2)",
-                        "avg_discount_pct": "round(avg(toDecimal(discount_pct)), 2)",
-                        "total_units_sold": "sum(quantity)",
-                        "unique_customers": "countDistinct(customer_id)",
-                        "unique_products": "countDistinct(product_id)"
-                    }
-                },
-                {
-                    "name": "AggProductSummary",
-                    "description": "Aggregate by product",
-                    "type": "Aggregate",
-                    "groupBy": ["product_id", "product_name", "category", "brand", "product_rating", "rating_tier"],
-                    "aggregations": {
-                        "times_ordered": "count(1)",
-                        "total_revenue": "round(sum(total_amount), 2)",
-                        "avg_selling_price": "round(avg(unit_price), 2)",
-                        "total_units_sold": "sum(quantity)"
-                    }
+                    },
+                    "name": "StagingOrders"
                 }
             ],
             "sinks": [
                 {
-                    "name": "SinkEnrichedOrders",
-                    "description": "Write enriched orders to Azure SQL enriched_orders table",
                     "dataset": {
                         "referenceName": "AzureSqlEnrichedOrdersDataset",
                         "type": "DatasetReference"
                     },
-                    "input": "AddDerivedColumns",
-                    "settings": {
-                        "preSql": "TRUNCATE TABLE enriched_orders",
-                        "tableAction": "none"
-                    }
+                    "name": "SinkEnrichedOrders"
                 },
                 {
-                    "name": "SinkDailySummary",
-                    "description": "Write daily summary to Azure SQL daily_summary table",
                     "dataset": {
                         "referenceName": "AzureSqlDailySummaryDataset",
                         "type": "DatasetReference"
                     },
-                    "input": "AggDailySummary",
-                    "settings": {
-                        "preSql": "TRUNCATE TABLE daily_summary",
-                        "tableAction": "none"
-                    }
+                    "name": "SinkDailySummary"
                 },
                 {
-                    "name": "SinkCategorySummary",
-                    "description": "Write category summary to Azure SQL category_summary table",
                     "dataset": {
                         "referenceName": "AzureSqlCategorySummaryDataset",
                         "type": "DatasetReference"
                     },
-                    "input": "AggCategorySummary",
-                    "settings": {
-                        "preSql": "TRUNCATE TABLE category_summary",
-                        "tableAction": "none"
-                    }
+                    "name": "SinkCategorySummary"
                 },
                 {
-                    "name": "SinkProductSummary",
-                    "description": "Write product summary to Azure SQL product_summary table",
                     "dataset": {
                         "referenceName": "AzureSqlProductSummaryDataset",
                         "type": "DatasetReference"
                     },
-                    "input": "AggProductSummary",
-                    "settings": {
-                        "preSql": "TRUNCATE TABLE product_summary",
-                        "tableAction": "none"
-                    }
+                    "name": "SinkProductSummary"
                 }
+            ],
+            "transformations": [
+                {
+                    "name": "CastTypes"
+                },
+                {
+                    "name": "AddDerivedColumns"
+                },
+                {
+                    "name": "AggDailySummary"
+                },
+                {
+                    "name": "AggCategorySummary"
+                },
+                {
+                    "name": "AggProductSummary"
+                }
+            ],
+            "scriptLines": [
+                "source(output(",
+                "          order_id as string,",
+                "          customer_id as string,",
+                "          customer_name as string,",
+                "          customer_city as string,",
+                "          order_date as string,",
+                "          order_timestamp as string,",
+                "          product_id as string,",
+                "          product_name as string,",
+                "          brand as string,",
+                "          category as string,",
+                "          unit_price as string,",
+                "          quantity as string,",
+                "          subtotal as string,",
+                "          discount_pct as string,",
+                "          discount_amount as string,",
+                "          total_amount as string,",
+                "          payment_method as string,",
+                "          region as string,",
+                "          order_status as string,",
+                "          product_rating as string",
+                "     ),",
+                "     allowSchemaDrift: true,",
+                "     validateSchema: false,",
+                "     isolationLevel: 'READ_UNCOMMITTED',",
+                "     format: 'table') ~> StagingOrders",
+                "StagingOrders derive(unit_price = toDecimal(unit_price,12,2),",
+                "          quantity = toInteger(quantity),",
+                "          subtotal = toDecimal(subtotal,12,2),",
+                "          discount_pct = toInteger(discount_pct),",
+                "          discount_amount = toDecimal(discount_amount,12,2),",
+                "          total_amount = toDecimal(total_amount,12,2),",
+                "          product_rating = toDecimal(product_rating,3,1),",
+                "          product_id = toInteger(product_id),",
+                "          order_date = toDate(order_date,'yyyy-MM-dd'),",
+                "          order_timestamp = toTimestamp(order_timestamp)) ~> CastTypes",
+                "CastTypes derive(order_year = year(order_date),",
+                "          order_month = month(order_date),",
+                "          order_day = dayOfMonth(order_date),",
+                "          day_name = case(dayOfWeek(order_date)==1,'Sunday',dayOfWeek(order_date)==2,'Monday',dayOfWeek(order_date)==3,'Tuesday',dayOfWeek(order_date)==4,'Wednesday',dayOfWeek(order_date)==5,'Thursday',dayOfWeek(order_date)==6,'Friday','Saturday'),",
+                "          price_tier = case(unit_price<20,'Budget',unit_price<100,'Mid-Range',unit_price<500,'Premium','Luxury'),",
+                "          order_size = case(quantity==1,'Single',quantity<=3,'Small','Bulk'),",
+                "          has_discount = iif(discount_pct>0,true(),false()),",
+                "          profit_estimate = round(total_amount*0.30,2),",
+                "          rating_tier = case(product_rating>=4.5,'Excellent',product_rating>=4.0,'Good',product_rating>=3.0,'Average','Below Average')) ~> AddDerivedColumns",
+                "AddDerivedColumns aggregate(groupBy(order_date,",
+                "          category,",
+                "          region),",
+                "     total_orders = count(1),",
+                "          total_revenue = round(sum(total_amount),2),",
+                "          avg_order_value = round(avg(total_amount),2),",
+                "          total_units_sold = sum(quantity),",
+                "          total_discounts = round(sum(discount_amount),2),",
+                "          estimated_profit = round(sum(profit_estimate),2),",
+                "          unique_customers = countDistinct(customer_id)) ~> AggDailySummary",
+                "AddDerivedColumns aggregate(groupBy(category),",
+                "     total_orders = count(1),",
+                "          total_revenue = round(sum(total_amount),2),",
+                "          avg_order_value = round(avg(total_amount),2),",
+                "          avg_discount_pct = round(avg(toDecimal(discount_pct)),2),",
+                "          total_units_sold = sum(quantity),",
+                "          unique_customers = countDistinct(customer_id),",
+                "          unique_products = countDistinct(product_id)) ~> AggCategorySummary",
+                "AddDerivedColumns aggregate(groupBy(product_id,",
+                "          product_name,",
+                "          category,",
+                "          brand,",
+                "          product_rating,",
+                "          rating_tier),",
+                "     times_ordered = count(1),",
+                "          total_revenue = round(sum(total_amount),2),",
+                "          avg_selling_price = round(avg(unit_price),2),",
+                "          total_units_sold = sum(quantity)) ~> AggProductSummary",
+                "AddDerivedColumns sink(allowSchemaDrift: true,",
+                "     validateSchema: false,",
+                "     input(",
+                "          order_id as string,",
+                "          customer_id as string,",
+                "          customer_name as string,",
+                "          customer_city as string,",
+                "          order_date as date,",
+                "          order_timestamp as timestamp,",
+                "          product_id as integer,",
+                "          product_name as string,",
+                "          brand as string,",
+                "          category as string,",
+                "          unit_price as decimal(12,2),",
+                "          quantity as integer,",
+                "          subtotal as decimal(12,2),",
+                "          discount_pct as integer,",
+                "          discount_amount as decimal(12,2),",
+                "          total_amount as decimal(12,2),",
+                "          payment_method as string,",
+                "          region as string,",
+                "          order_status as string,",
+                "          product_rating as decimal(3,1),",
+                "          order_year as integer,",
+                "          order_month as integer,",
+                "          order_day as integer,",
+                "          day_name as string,",
+                "          price_tier as string,",
+                "          order_size as string,",
+                "          has_discount as boolean,",
+                "          profit_estimate as decimal(12,2),",
+                "          rating_tier as string,",
+                "          loaded_at as timestamp",
+                "     ),",
+                "     deletable:false,",
+                "     insertable:true,",
+                "     updateable:false,",
+                "     upsertable:false,",
+                "     format: 'table',",
+                "     errorHandlingOption: 'stopOnFirstError',",
+                "     preSQLScripts: ['TRUNCATE TABLE enriched_orders']) ~> SinkEnrichedOrders",
+                "AggDailySummary sink(allowSchemaDrift: true,",
+                "     validateSchema: false,",
+                "     input(",
+                "          id as integer,",
+                "          order_date as date,",
+                "          category as string,",
+                "          region as string,",
+                "          total_orders as integer,",
+                "          total_revenue as decimal(14,2),",
+                "          avg_order_value as decimal(12,2),",
+                "          total_units_sold as integer,",
+                "          total_discounts as decimal(12,2),",
+                "          estimated_profit as decimal(14,2),",
+                "          unique_customers as integer,",
+                "          loaded_at as timestamp",
+                "     ),",
+                "     deletable:false,",
+                "     insertable:true,",
+                "     updateable:false,",
+                "     upsertable:false,",
+                "     format: 'table',",
+                "     errorHandlingOption: 'stopOnFirstError',",
+                "     preSQLScripts: ['TRUNCATE TABLE daily_summary']) ~> SinkDailySummary",
+                "AggCategorySummary sink(allowSchemaDrift: true,",
+                "     validateSchema: false,",
+                "     input(",
+                "          id as integer,",
+                "          category as string,",
+                "          total_orders as integer,",
+                "          total_revenue as decimal(14,2),",
+                "          avg_order_value as decimal(12,2),",
+                "          avg_discount_pct as decimal(5,2),",
+                "          total_units_sold as integer,",
+                "          unique_customers as integer,",
+                "          unique_products as integer,",
+                "          loaded_at as timestamp",
+                "     ),",
+                "     deletable:false,",
+                "     insertable:true,",
+                "     updateable:false,",
+                "     upsertable:false,",
+                "     format: 'table',",
+                "     errorHandlingOption: 'stopOnFirstError',",
+                "     preSQLScripts: ['TRUNCATE TABLE category_summary']) ~> SinkCategorySummary",
+                "AggProductSummary sink(allowSchemaDrift: true,",
+                "     validateSchema: false,",
+                "     input(",
+                "          id as integer,",
+                "          product_id as integer,",
+                "          product_name as string,",
+                "          category as string,",
+                "          times_ordered as integer,",
+                "          total_revenue as decimal(14,2),",
+                "          avg_selling_price as decimal(12,2),",
+                "          total_units_sold as integer,",
+                "          brand as string,",
+                "          api_rating as decimal(3,1),",
+                "          rating_tier as string,",
+                "          loaded_at as timestamp",
+                "     ),",
+                "     deletable:false,",
+                "     insertable:true,",
+                "     updateable:false,",
+                "     upsertable:false,",
+                "     format: 'table',",
+                "     errorHandlingOption: 'stopOnFirstError',",
+                "     preSQLScripts: ['TRUNCATE TABLE product_summary']) ~> SinkProductSummary"
             ]
-        },
-        "annotations": ["transform", "etl", "ecommerce"]
+        }
     }
 }
